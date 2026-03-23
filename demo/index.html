@@ -1,0 +1,958 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>geo-tempo — Project Canopy</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg-deep: #0a0d11;
+      --bg-surface: #0f1318;
+      --bg-raised: #161b22;
+      --bg-hover: #1c2129;
+      --border: #21262d;
+      --border-bright: #30363d;
+      --text-primary: #e6edf3;
+      --text-secondary: #8b949e;
+      --text-muted: #484f58;
+
+      --accent-green: #39d353;
+      --accent-green-dim: rgba(57, 211, 83, 0.15);
+      --accent-amber: #d29922;
+      --accent-amber-dim: rgba(210, 153, 34, 0.12);
+      --accent-red: #f85149;
+      --accent-red-dim: rgba(248, 81, 73, 0.12);
+      --accent-blue: #58a6ff;
+      --accent-blue-dim: rgba(88, 166, 255, 0.12);
+      --accent-purple: #bc8cff;
+      --accent-purple-dim: rgba(188, 140, 255, 0.12);
+      --accent-orange: #f0883e;
+      --accent-orange-dim: rgba(240, 136, 62, 0.12);
+      --accent-cyan: #39c5cf;
+      --accent-cyan-dim: rgba(57, 197, 207, 0.12);
+      --accent-yellow: #e3b341;
+      --accent-yellow-dim: rgba(227, 179, 65, 0.12);
+
+      --mono: 'JetBrains Mono', monospace;
+      --sans: 'Instrument Sans', system-ui, sans-serif;
+
+      --radius: 6px;
+      --transition: 150ms ease;
+    }
+
+    html, body { height: 100%; overflow: hidden; }
+
+    body {
+      font-family: var(--sans);
+      background: var(--bg-deep);
+      color: var(--text-primary);
+      display: grid;
+      grid-template-columns: 380px 1fr;
+      grid-template-rows: 48px 1fr;
+    }
+
+    /* Top bar */
+    header {
+      grid-column: 1 / -1;
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      padding: 0 16px;
+      gap: 14px;
+      z-index: 1000;
+    }
+
+    .logo {
+      font-family: var(--mono);
+      font-weight: 700;
+      font-size: 14px;
+      letter-spacing: -0.5px;
+      color: var(--accent-green);
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .logo::before {
+      content: '';
+      width: 7px;
+      height: 7px;
+      background: var(--accent-green);
+      border-radius: 50%;
+      box-shadow: 0 0 8px var(--accent-green);
+      animation: pulse-dot 2s ease-in-out infinite;
+    }
+
+    .op-name {
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      color: var(--accent-red);
+      opacity: 0.7;
+    }
+
+    @keyframes pulse-dot {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.4; }
+    }
+
+    .header-meta {
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--text-muted);
+      display: flex;
+      gap: 16px;
+    }
+
+    .header-meta span { display: flex; align-items: center; gap: 4px; }
+    .header-meta .val { color: var(--text-secondary); }
+
+    .stage-indicator {
+      margin-left: auto;
+      display: flex;
+      gap: 2px;
+      align-items: center;
+    }
+
+    .stage-pip {
+      width: 20px;
+      height: 3px;
+      background: var(--border);
+      border-radius: 2px;
+      transition: background 400ms ease;
+    }
+
+    .stage-pip.active { background: var(--accent-green); box-shadow: 0 0 4px var(--accent-green-dim); }
+
+    .run-btn {
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 5px 14px;
+      border: 1px solid var(--accent-green);
+      background: var(--accent-green-dim);
+      color: var(--accent-green);
+      border-radius: var(--radius);
+      cursor: pointer;
+      transition: all var(--transition);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .run-btn:hover { background: rgba(57, 211, 83, 0.25); }
+    .run-btn:active { transform: scale(0.97); }
+
+    /* Left panel */
+    .sidebar {
+      background: var(--bg-surface);
+      border-right: 1px solid var(--border);
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .sidebar::-webkit-scrollbar { width: 5px; }
+    .sidebar::-webkit-scrollbar-track { background: transparent; }
+    .sidebar::-webkit-scrollbar-thumb { background: var(--border-bright); border-radius: 3px; }
+
+    .panel-section {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .panel-section:last-child { border-bottom: none; }
+
+    .section-header {
+      font-family: var(--mono);
+      font-size: 9px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      color: var(--text-muted);
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .section-header .indicator {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--text-muted);
+    }
+
+    .section-header .indicator.live { background: var(--accent-green); box-shadow: 0 0 4px var(--accent-green); }
+
+    .collapsible-content { overflow: hidden; transition: max-height 200ms ease; }
+    .collapsed .collapsible-content { max-height: 0 !important; }
+
+    /* Config sliders */
+    .config-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 3px 0;
+    }
+
+    .config-row label {
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--text-secondary);
+      flex-shrink: 0;
+    }
+
+    .config-row .input-group {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .config-row input[type="range"] {
+      width: 70px;
+      height: 3px;
+      -webkit-appearance: none;
+      appearance: none;
+      background: var(--border-bright);
+      border-radius: 2px;
+      outline: none;
+    }
+
+    .config-row input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--accent-blue);
+      cursor: pointer;
+      border: 2px solid var(--bg-surface);
+    }
+
+    .config-row .val-display {
+      font-family: var(--mono);
+      font-size: 9px;
+      color: var(--accent-blue);
+      min-width: 30px;
+      text-align: right;
+    }
+
+    .config-divider {
+      font-family: var(--mono);
+      font-size: 8px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--text-muted);
+      margin: 6px 0 4px;
+      opacity: 0.5;
+    }
+
+    /* Stats cards */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 5px;
+    }
+
+    .stat-card {
+      background: var(--bg-raised);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 8px;
+      transition: all 300ms ease;
+      opacity: 0;
+      transform: translateY(8px);
+    }
+
+    .stat-card.revealed { opacity: 1; transform: translateY(0); }
+
+    .stat-card .stat-value {
+      font-family: var(--mono);
+      font-size: 20px;
+      font-weight: 700;
+      line-height: 1;
+    }
+
+    .stat-card .stat-label {
+      font-family: var(--mono);
+      font-size: 8px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--text-muted);
+      margin-top: 3px;
+    }
+
+    .stat-card.green .stat-value { color: var(--accent-green); }
+    .stat-card.blue .stat-value { color: var(--accent-blue); }
+    .stat-card.purple .stat-value { color: var(--accent-purple); }
+    .stat-card.orange .stat-value { color: var(--accent-orange); }
+    .stat-card.amber .stat-value { color: var(--accent-amber); }
+    .stat-card.red .stat-value { color: var(--accent-red); }
+    .stat-card.cyan .stat-value { color: var(--accent-cyan); }
+    .stat-card.yellow .stat-value { color: var(--accent-yellow); }
+    .stat-card.gray .stat-value { color: var(--text-muted); }
+
+    /* Network graph */
+    .network-container {
+      height: 220px;
+      background: var(--bg-raised);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      position: relative;
+      transition: height 200ms ease;
+    }
+
+    .network-container canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: pointer;
+    }
+
+    /* Entity detail panel */
+    #entity-detail {
+      background: var(--bg-raised);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px;
+      font-family: var(--mono);
+      font-size: 10px;
+      min-height: 60px;
+    }
+
+    .detail-empty {
+      color: var(--text-muted);
+      text-align: center;
+      padding: 16px 0;
+      font-size: 10px;
+    }
+
+    .detail-header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .detail-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .detail-name {
+      font-weight: 700;
+      font-size: 13px;
+      color: var(--text-primary);
+    }
+
+    .detail-role {
+      margin-left: auto;
+      font-size: 9px;
+      font-weight: 600;
+      letter-spacing: 0.5px;
+    }
+
+    .risk-bar-container {
+      position: relative;
+      height: 6px;
+      background: var(--bg-deep);
+      border-radius: 3px;
+      margin-bottom: 8px;
+      overflow: hidden;
+    }
+
+    .risk-bar {
+      height: 100%;
+      border-radius: 3px;
+      transition: width 500ms ease;
+    }
+
+    .risk-label {
+      position: absolute;
+      right: 4px;
+      top: -1px;
+      font-size: 8px;
+      color: var(--text-muted);
+      line-height: 8px;
+    }
+
+    .detail-stats {
+      display: flex;
+      gap: 10px;
+      color: var(--text-muted);
+      font-size: 9px;
+      margin-bottom: 6px;
+    }
+
+    .detail-section-label {
+      font-size: 8px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--text-muted);
+      margin: 6px 0 3px;
+    }
+
+    .detail-partner {
+      display: flex;
+      justify-content: space-between;
+      padding: 2px 0;
+      color: var(--text-secondary);
+      font-size: 10px;
+    }
+
+    .detail-strength {
+      color: var(--accent-orange);
+      font-size: 9px;
+    }
+
+    .detail-chain {
+      color: var(--accent-red);
+      font-size: 10px;
+      padding: 2px 0;
+    }
+
+    .detail-factor {
+      color: var(--text-muted);
+      font-size: 9px;
+      padding: 1px 0;
+    }
+
+    /* Entity list */
+    .entity-item {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 6px;
+      background: var(--bg-raised);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin-bottom: 3px;
+      font-family: var(--mono);
+      font-size: 10px;
+      transition: all 300ms ease;
+      opacity: 0;
+      transform: translateX(-10px);
+    }
+
+    .entity-item.revealed { opacity: 1; transform: translateX(0); }
+
+    .entity-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .entity-info { display: flex; flex-direction: column; gap: 1px; }
+    .entity-name { font-weight: 600; color: var(--text-primary); font-size: 10px; }
+    .entity-type { font-size: 8px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; }
+    .entity-stats { margin-left: auto; text-align: right; font-size: 9px; color: var(--text-muted); }
+
+    /* Timeline */
+    .timeline-container { padding: 0 14px 10px; }
+
+    .timeline-bar {
+      height: 100px;
+      background: var(--bg-raised);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      position: relative;
+      overflow: hidden;
+      transition: height 200ms ease;
+    }
+
+    .timeline-bar canvas { width: 100%; height: 100%; display: block; }
+
+    /* Findings */
+    .findings-list { display: flex; flex-direction: column; gap: 3px; }
+
+    .finding-item {
+      background: var(--bg-raised);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 6px 8px;
+      font-family: var(--mono);
+      font-size: 10px;
+      line-height: 1.4;
+      color: var(--text-secondary);
+      cursor: pointer;
+      transition: all var(--transition);
+      opacity: 0;
+      transform: translateX(-10px);
+      display: flex;
+      align-items: flex-start;
+      gap: 6px;
+    }
+
+    .finding-item.revealed { opacity: 1; transform: translateX(0); }
+    .finding-item:hover { background: var(--bg-hover); border-color: var(--border-bright); }
+
+    .finding-tag {
+      font-size: 8px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      padding: 2px 4px;
+      border-radius: 3px;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+
+    .finding-tag.encounter { background: var(--accent-yellow-dim); color: var(--accent-yellow); }
+    .finding-tag.chain { background: var(--accent-red-dim); color: var(--accent-red); }
+    .finding-tag.network { background: var(--accent-orange-dim); color: var(--accent-orange); }
+    .finding-tag.bystander { background: rgba(72, 79, 88, 0.2); color: var(--text-muted); }
+    .finding-tag.alert { background: var(--accent-red-dim); color: var(--accent-red); }
+    .finding-tag.recurring { background: var(--accent-purple-dim); color: var(--accent-purple); }
+    .finding-tag.corridor { background: var(--accent-orange-dim); color: var(--accent-orange); }
+
+    /* Map area */
+    .map-container {
+      position: relative;
+      overflow: hidden;
+    }
+
+    #map {
+      width: 100%;
+      height: 100%;
+      background: var(--bg-deep);
+    }
+
+    /* Dark Leaflet overrides */
+    .leaflet-tile { filter: brightness(0.65) saturate(0.3) contrast(1.1); }
+    .leaflet-container { background: var(--bg-deep) !important; font-family: var(--mono) !important; }
+
+    .leaflet-control-layers {
+      background: var(--bg-surface) !important;
+      border: 1px solid var(--border) !important;
+      border-radius: var(--radius) !important;
+      color: var(--text-secondary) !important;
+      font-family: var(--mono) !important;
+      font-size: 10px !important;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5) !important;
+    }
+
+    .leaflet-control-layers-overlays label {
+      padding: 1px 0;
+      color: var(--text-secondary) !important;
+    }
+
+    .leaflet-control-zoom a {
+      background: var(--bg-surface) !important;
+      border-color: var(--border) !important;
+      color: var(--text-secondary) !important;
+    }
+
+    .leaflet-popup-content-wrapper {
+      background: var(--bg-raised) !important;
+      border: 1px solid var(--border-bright) !important;
+      border-radius: var(--radius) !important;
+      color: var(--text-primary) !important;
+      font-family: var(--mono) !important;
+      font-size: 10px !important;
+      box-shadow: 0 8px 30px rgba(0, 0, 0, 0.6) !important;
+    }
+
+    .leaflet-popup-tip { background: var(--bg-raised) !important; }
+    .leaflet-popup-content { margin: 8px 12px !important; line-height: 1.5 !important; }
+    .leaflet-popup-content b { color: var(--accent-blue); font-weight: 600; }
+
+    .recurring-label {
+      background: transparent !important;
+      border: none !important;
+      box-shadow: none !important;
+      color: #fff !important;
+      font-family: var(--mono) !important;
+      font-size: 8px !important;
+      font-weight: 700 !important;
+    }
+
+    /* Processing overlay */
+    .processing-overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(10, 13, 17, 0.85);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 900;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 300ms ease;
+      backdrop-filter: blur(4px);
+    }
+
+    .processing-overlay.active { opacity: 1; pointer-events: auto; }
+
+    .processing-stage {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--accent-green);
+      margin-top: 14px;
+      letter-spacing: 0.5px;
+    }
+
+    .scan-line {
+      width: 200px;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, var(--accent-green), transparent);
+      border-radius: 1px;
+      animation: scan 1.2s ease-in-out infinite;
+    }
+
+    @keyframes scan {
+      0%, 100% { opacity: 0.3; transform: scaleX(0.5); }
+      50% { opacity: 1; transform: scaleX(1); }
+    }
+
+    .map-crosshair {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 36px;
+      height: 36px;
+      transform: translate(-50%, -50%);
+      z-index: 500;
+      pointer-events: none;
+      opacity: 0.12;
+    }
+
+    .map-crosshair::before, .map-crosshair::after {
+      content: '';
+      position: absolute;
+      background: var(--accent-green);
+    }
+
+    .map-crosshair::before { width: 1px; height: 100%; left: 50%; }
+    .map-crosshair::after { height: 1px; width: 100%; top: 50%; }
+
+    /* Role legend */
+    .role-legend {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 4px;
+    }
+
+    .role-legend-item {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      font-family: var(--mono);
+      font-size: 9px;
+      color: var(--text-muted);
+    }
+
+    .role-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+    }
+
+    /* Expand button */
+    .expand-btn {
+      margin-left: auto;
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--text-muted);
+      background: none;
+      border: 1px solid var(--border);
+      border-radius: 3px;
+      padding: 1px 6px;
+      cursor: pointer;
+      transition: all var(--transition);
+      line-height: 1.4;
+    }
+    .expand-btn:hover { color: var(--text-secondary); border-color: var(--border-bright); }
+
+    /* Filter bar */
+    .filter-bar {
+      display: none;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 14px;
+      background: var(--accent-blue-dim);
+      border-bottom: 1px solid rgba(88, 166, 255, 0.3);
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--accent-blue);
+    }
+    .filter-bar.active { display: flex; }
+    .filter-bar .filter-label { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .filter-clear {
+      font-family: var(--mono);
+      font-size: 9px;
+      color: var(--accent-blue);
+      background: none;
+      border: 1px solid rgba(88, 166, 255, 0.4);
+      border-radius: 3px;
+      padding: 2px 8px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .filter-clear:hover { background: var(--accent-blue-dim); }
+
+    /* Layer filter pills */
+    .filter-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+    .filter-pill {
+      font-family: var(--mono);
+      font-size: 9px;
+      padding: 3px 8px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--text-muted);
+      cursor: pointer;
+      transition: all var(--transition);
+      user-select: none;
+    }
+    .filter-pill.active {
+      background: var(--accent-blue-dim);
+      border-color: rgba(88, 166, 255, 0.4);
+      color: var(--accent-blue);
+    }
+    .filter-pill:hover { border-color: var(--border-bright); color: var(--text-secondary); }
+
+    /* Expanded widget states */
+    .network-container.expanded { height: 420px; }
+    .timeline-bar.expanded { height: 220px; }
+
+    @media (max-width: 900px) {
+      body {
+        grid-template-columns: 1fr;
+        grid-template-rows: 48px 280px 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="logo">geo-tempo</div>
+    <div class="op-name">Project Canopy</div>
+    <div class="header-meta">
+      <span>events: <span class="val" id="event-count">—</span></span>
+      <span>entities: <span class="val" id="entity-count">—</span></span>
+      <span>time: <span class="val" id="timing">—</span></span>
+    </div>
+    <div class="stage-indicator">
+      <div class="stage-pip" id="pip-0"></div>
+      <div class="stage-pip" id="pip-1"></div>
+      <div class="stage-pip" id="pip-2"></div>
+      <div class="stage-pip" id="pip-3"></div>
+      <div class="stage-pip" id="pip-4"></div>
+      <div class="stage-pip" id="pip-5"></div>
+    </div>
+    <button class="run-btn" id="run-btn">Analyze</button>
+  </header>
+
+  <div class="sidebar">
+    <!-- Active filter bar -->
+    <div class="filter-bar" id="filter-bar">
+      <span class="filter-label" id="filter-label">Filter active</span>
+      <button class="filter-clear" id="filter-clear">✕ Clear</button>
+    </div>
+    <!-- Config (collapsible) -->
+    <div class="panel-section" id="config-section">
+      <div class="section-header" onclick="this.parentElement.classList.toggle('collapsed')">
+        <span class="indicator"></span>
+        Parameters
+      </div>
+      <div class="collapsible-content" style="max-height: 500px;">
+        <div class="config-row">
+          <label>Spatial &epsilon;</label>
+          <div class="input-group">
+            <input type="range" id="epsSpatial" min="50" max="1000" value="200" step="10">
+            <span class="val-display" id="epsSpatial-val">200m</span>
+          </div>
+        </div>
+        <div class="config-row">
+          <label>Temporal &epsilon;</label>
+          <div class="input-group">
+            <input type="range" id="epsTemporal" min="5" max="120" value="30" step="5">
+            <span class="val-display" id="epsTemporal-val">30m</span>
+          </div>
+        </div>
+        <div class="config-row">
+          <label>Min points</label>
+          <div class="input-group">
+            <input type="range" id="minPoints" min="2" max="10" value="3" step="1">
+            <span class="val-display" id="minPoints-val">3</span>
+          </div>
+        </div>
+        <div class="config-row">
+          <label>Max stationary</label>
+          <div class="input-group">
+            <input type="range" id="maxSpeed" min="0.2" max="5" value="1.4" step="0.1">
+            <span class="val-display" id="maxSpeed-val">1.4</span>
+          </div>
+        </div>
+        <div class="config-row">
+          <label>Min dwell</label>
+          <div class="input-group">
+            <input type="range" id="minDwell" min="1" max="60" value="5" step="1">
+            <span class="val-display" id="minDwell-val">5m</span>
+          </div>
+        </div>
+        <div class="config-row">
+          <label>Merge radius</label>
+          <div class="input-group">
+            <input type="range" id="mergeRadius" min="50" max="1000" value="300" step="10">
+            <span class="val-display" id="mergeRadius-val">300m</span>
+          </div>
+        </div>
+        <div class="config-row">
+          <label>Min recurrences</label>
+          <div class="input-group">
+            <input type="range" id="minRecurrences" min="1" max="10" value="2" step="1">
+            <span class="val-display" id="minRecurrences-val">2</span>
+          </div>
+        </div>
+        <div class="config-row">
+          <label>Anomaly z-score</label>
+          <div class="input-group">
+            <input type="range" id="zThreshold" min="0.5" max="5" value="2" step="0.1">
+            <span class="val-display" id="zThreshold-val">2.0</span>
+          </div>
+        </div>
+        <div class="config-divider">encounters</div>
+        <div class="config-row">
+          <label>Enc. spatial</label>
+          <div class="input-group">
+            <input type="range" id="encSpatial" min="50" max="500" value="150" step="10">
+            <span class="val-display" id="encSpatial-val">150m</span>
+          </div>
+        </div>
+        <div class="config-row">
+          <label>Enc. temporal</label>
+          <div class="input-group">
+            <input type="range" id="encTemporal" min="5" max="60" value="15" step="5">
+            <span class="val-display" id="encTemporal-val">15m</span>
+          </div>
+        </div>
+        <div class="config-row">
+          <label>Enc. min duration</label>
+          <div class="input-group">
+            <input type="range" id="encMinDuration" min="1" max="30" value="3" step="1">
+            <span class="val-display" id="encMinDuration-val">3m</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Stats -->
+    <div class="panel-section">
+      <div class="section-header">
+        <span class="indicator live" id="stats-indicator"></span>
+        Analysis
+      </div>
+      <div class="stats-grid" id="stats-grid"></div>
+    </div>
+
+    <!-- Network Graph -->
+    <div class="panel-section">
+      <div class="section-header">
+        <span class="indicator"></span>
+        Network Graph
+        <button class="expand-btn" id="network-expand">expand</button>
+      </div>
+      <div class="network-container">
+        <canvas id="network-canvas"></canvas>
+      </div>
+      <div class="role-legend">
+        <div class="role-legend-item"><div class="role-dot" style="background:#e8a838"></div>Keystone</div>
+        <div class="role-legend-item"><div class="role-dot" style="background:#4ec96e"></div>Corridor</div>
+        <div class="role-legend-item"><div class="role-dot" style="background:#c08b5c"></div>Resident</div>
+        <div class="role-legend-item"><div class="role-dot" style="background:#5a6370"></div>Transient</div>
+      </div>
+    </div>
+
+    <!-- Entity Detail -->
+    <div class="panel-section">
+      <div class="section-header">
+        <span class="indicator"></span>
+        Entity Detail
+      </div>
+      <div id="entity-detail">
+        <div class="detail-empty">Click a node to inspect</div>
+      </div>
+    </div>
+
+    <!-- Entities -->
+    <div class="panel-section" id="entities-section" style="display: none;">
+      <div class="section-header" onclick="this.parentElement.classList.toggle('collapsed')">
+        <span class="indicator"></span>
+        Detected Entities
+      </div>
+      <div class="collapsible-content" style="max-height: 2000px;">
+        <div id="entities-list"></div>
+      </div>
+    </div>
+
+    <!-- View Filters -->
+    <div class="panel-section">
+      <div class="section-header">
+        <span class="indicator"></span>
+        View Filters
+      </div>
+      <div class="filter-pills" id="filter-pills">
+        <button class="filter-pill active" data-layers="Clustered Events,Noise">Events</button>
+        <button class="filter-pill active" data-layers="Recurring Locations">Dwells</button>
+        <button class="filter-pill active" data-layers="Transit Corridors">Transit</button>
+        <button class="filter-pill active" data-layers="Encounters">Encounters</button>
+        <button class="filter-pill active" data-layers="Network Links">Links</button>
+        <button class="filter-pill active" data-layers="Handoff Chains">Chains</button>
+        <button class="filter-pill active" data-layers="Anomalies">Anomalies</button>
+      </div>
+    </div>
+
+    <!-- Timeline -->
+    <div class="panel-section">
+      <div class="section-header">
+        <span class="indicator"></span>
+        Activity Timeline
+        <button class="expand-btn" id="timeline-expand">expand</button>
+      </div>
+      <div class="timeline-container">
+        <div class="timeline-bar"><canvas id="timeline-canvas"></canvas></div>
+      </div>
+    </div>
+
+    <!-- Findings -->
+    <div class="panel-section" style="flex: 1; min-height: 0; overflow-y: auto;">
+      <div class="section-header">
+        <span class="indicator"></span>
+        Findings
+      </div>
+      <div class="findings-list" id="findings-list"></div>
+    </div>
+  </div>
+
+  <div class="map-container">
+    <div id="map"></div>
+    <div class="map-crosshair"></div>
+    <div class="processing-overlay" id="processing-overlay">
+      <div class="scan-line"></div>
+      <div class="processing-stage" id="processing-stage">Initializing...</div>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script type="module" src="./demo.ts"></script>
+</body>
+</html>
