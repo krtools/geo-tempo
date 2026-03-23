@@ -19,7 +19,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "dev": "vite --config demo/vite.config.ts demo --port 4000"
+    "dev": "vite --config demo/vite.config.ts demo --port 4000",
+    "build:demo": "vite build --config demo/vite.config.ts demo --outDir dist --emptyOutDir"
   },
   "devDependencies": {
     "typescript": "^5.4.0",
